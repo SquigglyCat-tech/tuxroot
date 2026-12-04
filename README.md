@@ -9,7 +9,7 @@ absurdly small hardware, and — when you ask for it — offers a graphical
 desktop that idles at ~25 MB of RAM (plus Firefox, because the web is
 what it is), and a friendly graphical installer.
 
-The mascot is your logo: **Tux with a `tuxroot` belly and an exclamation
+The mascot is the Tuxroot logo: **Tux with a `tuxroot` belly and an exclamation
 mark**, used across the GRUB splash, the animated boot splash, the desktop
 wallpaper, menus and icons.
 
