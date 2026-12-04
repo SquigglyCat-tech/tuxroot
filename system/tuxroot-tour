@@ -1,0 +1,48 @@
+#!/bin/sh
+# ==========================================================================
+#  tuxroot-tour -- automatic guided tour
+#  Launched by the GRUB entry "TuxRoot guided demo tour" (mode=tour).
+#  Non-interactive by design: perfect for CI logs and screenshots.
+# ==========================================================================
+step() {
+    printf '\n\033[1;34m==> %s\033[0m\n' "$1"
+    sleep "${2:-1.2}"
+}
+
+clear 2>/dev/null
+cat /etc/issue 2>/dev/null
+echo
+echo "        TuxRoot guided demo tour -- sit back, grab a fish"
+sleep 2
+
+step "who am I? (kernel + command line)"
+sleep 0.4
+uname -a
+echo "cmdline: $(cat /proc/cmdline)"
+
+step "the whole userspace fits in an initramfs"
+sleep 0.4
+ls /bin | head -n 20 | tr '\n' ' '; echo " ..."
+echo "($(ls /bin | wc -l) busybox applets, one static binary, zero systemd)"
+
+step "memory usage (this is the point)"
+sleep 0.4
+free -m 2>/dev/null || awk '/MemTotal|MemFree/{print}' /proc/meminfo
+
+step "tuxroot fetch -- the distro introduces itself"
+sleep 0.4
+tuxroot fetch 2>/dev/null || echo "(tuxroot CLI not on PATH in this context)"
+
+step "what the full build adds"
+sleep 0.4
+cat <<'EOF'
+   * Xorg + JWM graphical desktop  (~25 MB RAM, no compositor)
+   * Firefox ESR + xcalc auto-start on session start
+   * graphical zenity installer wizard (boot menu entry #3)
+   * squashfs read-only root + overlayfs -- immutable & recoverable
+EOF
+
+step "demo complete -- dropping to a root shell"
+sleep 1
+echo
+echo "type 'tuxroot help' to keep exploring. the penguin is watching."

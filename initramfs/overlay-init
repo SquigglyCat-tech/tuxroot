@@ -1,0 +1,15 @@
+#!/bin/sh
+# TuxRoot minimal initramfs PID 1: hand over to the overlay-root bringup.
+#
+# The full-ISO rootfs (~850 MB, ~7k files) used to ride along as a cpio.gz
+# initramfs; the kernel's ramfs unpack died with "write error" at ~1.3 GB
+# peak.  The overlay design keeps the initramfs at ~2 MB: mount the ISO,
+# loop-mount /tuxroot/rootfs.sqfs, layer a tmpfs upper (overlayfs when the
+# kernel supports it, read-only otherwise) and switch_root into the real
+# TuxRoot /init on top of it.
+#
+# NB: exec -- overlayroot must inherit PID 1 so that switch_root's new init
+# becomes PID 1 too.  All fallback logic lives inside overlayroot.
+export PATH=/bin:/sbin
+mkdir -p /proc /sys /dev /var/log /mnt
+exec /bin/busybox sh /sbin/overlayroot

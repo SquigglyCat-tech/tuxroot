@@ -1,0 +1,7 @@
+#!/bin/sh
+# TuxRoot live graphical session: JWM backdrop + the installer wizard.
+# Used by /usr/bin/tuxroot-live-session (boot entry "TuxRoot Graphical Installer").
+command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#d9eaf9"
+jwm &
+sleep 1
+exec tuxroot-installer

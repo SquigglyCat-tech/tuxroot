@@ -1,0 +1,26 @@
+#!/bin/sh
+# TuxRoot early system setup (run by busybox init, ::sysinit)
+dmesg -n 4 2>/dev/null
+[ -r /etc/hostname ] && hostname "$(cat /etc/hostname)" 2>/dev/null
+mkdir -p /run /tmp /home /var/tmp /mnt 2>/dev/null
+mount -t tmpfs -o mode=1777 tmpfs /tmp 2>/dev/null
+
+# Firefox needs POSIX shared memory (/dev/shm); devtmpfs ships without it
+mkdir -p /dev/shm 2>/dev/null
+mount -t tmpfs -o mode=1777,nodev tmpfs /dev/shm 2>/dev/null
+
+# live-image networking: best-effort DHCP so Firefox works out of the box
+if command -v udhcpc >/dev/null 2>&1; then
+    for _n in /sys/class/net/*; do
+        _i=${_n#/sys/class/net/}
+        [ "$_i" = "lo" ] && continue
+        udhcpc -i "$_i" -q -t 8 -T 3 >/dev/null 2>&1 &
+        break
+    done
+else
+    # no DHCP client in this image: assume QEMU/SLIRP-style NAT (live demo)
+    /sbin/ip addr add 10.0.2.15/24 dev eth0 2>/dev/null
+    /sbin/ip route add default via 10.0.2.2 2>/dev/null
+fi
+[ -s /etc/resolv.conf ] || printf 'nameserver 10.0.2.3\nnameserver 1.1.1.1\n' > /etc/resolv.conf
+exit 0

@@ -1,0 +1,8 @@
+# Built images — distributed via GitHub Releases, not the git tree
+*.iso
+*.sqfs
+# Builder scratch
+build/work/
+build/demo/work/
+build/work-full/
+*.o

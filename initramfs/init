@@ -1,0 +1,168 @@
+#!/bin/sh
+# ============================================================================
+#  TuxRoot Linux 1.0 "Emperor"  --  initramfs /init  (PID 1)
+# ----------------------------------------------------------------------------
+#  Responsibilities:
+#    1. mount pseudo-filesystems
+#    2. start the animated Tux logo splash on the framebuffer (tuxsplash)
+#    3. production boots: mount the real root (squashfs/ext4) and switch_root
+#       demo ISO boots:    the system is embedded in this initramfs
+#    4. honour kernel command line:
+#         mode=text|tour|install|desktop|verbose   what to run after boot
+#         tuxroot.root=/dev/sdaX                   real root device (prod)
+#         tuxroot.autostart=desktop                drop into desktop on boot
+# ============================================================================
+
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+# mount points (the busybox install tree does not ship them)
+mkdir -p /proc /sys /dev /run /tmp /newroot /target /mnt /media /home
+
+MODE="text"
+ROOT=""
+AUTODESKTOP=0
+QUIET=1
+
+for arg in $(cat /proc/cmdline 2>/dev/null); do
+    case "$arg" in
+        mode=*)                    MODE="${arg#mode=}" ;;
+        tuxroot.root=*)            ROOT="${arg#tuxroot.root=}" ;;
+        tuxroot.autostart=desktop) AUTODESKTOP=1 ;;
+        tuxroot.verbose)           QUIET=0 ;;
+    esac
+done
+[ "$MODE" = "verbose" ] && { MODE="text"; QUIET=0; }
+[ "$AUTODESKTOP" = "1" ] && [ "$MODE" = "text" ] && MODE="desktop"
+
+# --- 1. pseudo filesystems --------------------------------------------------
+mount -t proc     proc     /proc     2>/dev/null
+mount -t sysfs    sys      /sys      2>/dev/null
+mount -t devtmpfs dev      /dev      2>/dev/null
+mount -t tmpfs    tmpfs    /run      2>/dev/null
+mkdir -p /run /newroot /target /tmp 2>/dev/null
+[ -e /dev/console ] || { mknod -m 600 /dev/console c 5 1; }
+
+hostname tuxroot 2>/dev/null
+
+# console log level: quiet hides kernel chatter behind the splash
+if [ "$QUIET" = "1" ]; then
+    echo 3 4 1 7 > /proc/sys/kernel/printk 2>/dev/null
+fi
+
+# --- 2. animated splash -----------------------------------------------------
+SPLASH_PID=""
+if [ -e /dev/fb0 ] && [ -d /splash/frames ]; then
+    echo "tuxroot-init: splash animator starting (frames: /splash/frames)" > /dev/console 2>/dev/null
+    printf '\033[?25l' > /dev/tty0 2>/dev/null      # hide the VT cursor
+    printf '\033[?25l' > /dev/console 2>/dev/null
+    /tuxsplash /splash/frames 150 &
+    SPLASH_PID=$!
+else
+    echo "tuxroot-init: splash skipped (fb0: $(test -e /dev/fb0 && echo present || echo absent), frames: $(test -d /splash/frames && echo present || echo absent))" > /dev/console 2>/dev/null
+fi
+
+stop_splash() {
+    if [ -n "$SPLASH_PID" ]; then
+        touch /run/tuxroot-splash-stop 2>/dev/null
+        sleep 0.3
+        kill "$SPLASH_PID" 2>/dev/null
+        wait "$SPLASH_PID" 2>/dev/null
+        SPLASH_PID=""
+    fi
+}
+
+# --- 3a. production: switch to the real root filesystem ----------------------
+if [ -n "$ROOT" ] && [ -b "$ROOT" ]; then
+    FOUND=""
+    for fs in squashfs ext4 xfs; do
+        if mount -t "$fs" -o ro "$ROOT" /newroot 2>/dev/null; then
+            FOUND="$fs"
+            break
+        fi
+    done
+    if [ -n "$FOUND" ]; then
+        # carry pseudo-fs into the new root, then hand over
+        mount --move /proc /newroot/proc 2>/dev/null
+        mount --move /sys  /newroot/sys  2>/dev/null
+        mount --move /dev  /newroot/dev  2>/dev/null
+        mount --move /run  /newroot/run  2>/dev/null
+        stop_splash
+        echo "TuxRoot: switching root ($FOUND on $ROOT)" > /dev/kmsg 2>/dev/null
+        exec switch_root /newroot /sbin/init
+    fi
+fi
+
+# --- 3b. live "full" image: alpine rootfs inside the initramfs --------------
+# (marked with /etc/tuxroot-live; boots to getty, or straight into the
+#  graphical installer / desktop when requested on the command line)
+if [ -e /etc/tuxroot-live ]; then
+    stop_splash
+    printf '\033[?25h' > /dev/tty0 2>/dev/null
+    printf '\033c\033[2J' > /dev/tty1 2>/dev/null
+    printf '\033c\033[2J' > /dev/tty0 2>/dev/null
+    printf '\033c\033[2J' > /dev/console 2>/dev/null
+    # art once on tty1; /etc/profile prints the MOTD (once) in each login shell
+    cat /etc/issue 2>/dev/null > /dev/tty1
+    # graphical sessions: hand tty1 to busybox init so Xorg gets a real VT
+    # with a controlling terminal -- PID 1 may sit on the serial console in
+    # headless VMs, and startx from there cannot open a VT
+    LIVE_SES=""
+    case "$MODE" in
+        install) LIVE_SES=/usr/bin/tuxroot-live-session ;;
+        desktop) LIVE_SES=/usr/bin/tuxroot-live-desktop ;;
+        tour)
+            # one-shot showcase on the console, then fall through to init
+            /usr/bin/tuxroot-tour
+            ;;
+    esac
+    if [ -n "$LIVE_SES" ]; then
+        sed -i "s|^tty1::.*|tty1::respawn:$LIVE_SES|" /etc/inittab 2>/dev/null || \
+            exec "$LIVE_SES"          # no usable sed? fall back to a direct exec
+    fi
+    exec /sbin/init
+fi
+
+# --- 3c. demo/embedded system lives in this initramfs -----------------------
+# let the splash animation play a few loops first (like a real distro keeps
+# its splash up until the display manager takes over)
+[ "$MODE" = "verbose" ] || sleep 4
+echo "tuxroot-init: system ready -- handing over to init" > /dev/console 2>/dev/null
+stop_splash
+printf '\033[?25h' > /dev/tty0 2>/dev/null     # cursor back for the shell
+printf '\033[?25h' > /dev/console 2>/dev/null
+# erase every console: /dev/console may be the serial one, the shell that
+# prints the MOTD runs on tty1 -- clear both so the MOTD lands on black
+printf '\033c\033[2J' > /dev/tty1 2>/dev/null
+printf '\033c\033[2J' > /dev/tty0 2>/dev/null
+printf '\033c\033[2J' > /dev/console 2>/dev/null
+
+case "$MODE" in
+    tour)
+        # automatic guided tour (nice for demos/CI); falls through to init
+        /usr/bin/tuxroot-tour
+        ;;
+    install)
+        # text installer (interactive) / scripted demo in the demo ISO
+        if [ -t 0 ] || [ -c /dev/console ]; then
+            /usr/bin/tuxroot-install-text --demo
+        fi
+        ;;
+    desktop)
+        cat > /dev/console <<'NOTE'
+
+  +--------------------------------------------------------------+
+  |  TuxRoot Desktop (X + JWM + Calculator + Firefox)            |
+  |                                                              |
+  |  The graphical desktop is included in the full TuxRoot       |
+  |  build (see build/build-full.sh and docs/DESKTOP.md).        |
+  |  This demo ISO is text-only and stays under ~40 MB.          |
+  |                                                              |
+  |  Dropping you to a root shell -- try:  tuxroot help          |
+  +--------------------------------------------------------------+
+
+NOTE
+        ;;
+esac
+
+# --- 4. hand over to busybox init (inittab: getty / autologin shells) -------
+exec /sbin/init

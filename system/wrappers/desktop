@@ -1,0 +1,3 @@
+#!/bin/sh
+# `desktop` -- friendly alias for `tuxroot desktop`
+exec tuxroot desktop

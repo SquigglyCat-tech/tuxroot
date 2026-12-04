@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TuxRoot Desktop "Emperor" -- JWM configuration (syntax: JWM 2.4.x)
+  Installed system-wide at /etc/jwmrc; users override everything via ~/.jwmrc.
+  Philosophy: one tiny WM, no compositor, no desktop environment bloat.
+-->
+<JWM>
+
+  <!-- where to look for menu icons -->
+  <IconPath>/usr/share/tuxroot/icons</IconPath>
+
+  <!-- ================= root menu =================
+       right-click the desktop, or click the "Tux" tray button -->
+  <RootMenu onroot="3" width="340" height="80%" title="TuxRoot 1.0  Emperor" popupDelay="0">
+    <Program icon="tuxroot-48" label="Firefox ESR">firefox</Program>
+    <Program icon="tuxroot-48" label="Calculator">xcalc</Program>
+    <Program icon="utilities-terminal" label="Terminal">xterm</Program>
+    <Separator/>
+    <Program icon="tuxroot-48" label="TuxRoot Installer">xterm -fa "DejaVu Sans Mono" -fs 10 -e tuxroot-installer</Program>
+    <Program icon="tuxroot-48" label="About TuxRoot">xterm -e tuxroot about</Program>
+    <Program icon="tuxroot-48" label="System summary (fetch)">xterm -e tuxroot fetch</Program>
+    <Separator/>
+    <Restart label="Restart desktop" icon="reload"/>
+    <Exit label="Log out" confirm="true" icon="exit"/>
+    <Separator/>
+    <Program icon="system-shutdown" label="Reboot">/sbin/reboot</Program>
+    <Program icon="system-shutdown" label="Power off">/sbin/poweroff</Program>
+  </RootMenu>
+
+  <!-- ================= tray (the whole "taskbar") =================
+       Tux button opens the root menu; window list + clock -->
+  <Tray x="0" y="-1" autohide="off">
+    <TrayButton label="Tux">root:3</TrayButton>
+    <Spacer width="6"/>
+    <TaskList maxwidth="192"/>
+    <Clock format="%a %H:%M"/>
+  </Tray>
+
+  <!-- ================= wallpaper ================= -->
+  <Desktops width="1" height="1">
+    <Background type="scale">/usr/share/tuxroot/wallpaper.png</Background>
+  </Desktops>
+
+  <!-- ================= window style: ice-blue active titles ================= -->
+  <WindowStyle decorations="motif">
+    <Font>DejaVu Sans-10:bold</Font>
+    <Width>3</Width>
+    <Corner>0</Corner>
+    <Foreground>#24292e</Foreground>
+    <Background>#e8eef4</Background>
+    <Active>
+      <Foreground>#ffffff</Foreground>
+      <Background>#1c71d8</Background>
+    </Active>
+  </WindowStyle>
+
+  <!-- ================= keyboard shortcuts (mask "4" = Super/Win key) ======= -->
+  <Key key="Return" mask="4">exec:xterm</Key>
+  <Key key="f"      mask="4">exec:firefox</Key>
+  <Key key="c"      mask="4">exec:xcalc</Key>
+  <Key key="t"      mask="4">exec:xterm -e tuxroot fetch</Key>
+
+</JWM>

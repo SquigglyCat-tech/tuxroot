@@ -1,0 +1,25 @@
+# Maintainer: TuxRoot Project <tuxroot@localhost>
+pkgname=tuxroot-splash
+pkgver=1.0
+pkgrel=0
+pkgdesc="Animated framebuffer boot splash for TuxRoot Linux (tuxsplash)"
+url="https://tuxroot.example.invalid"
+license="MIT"
+arch="x86_64 aarch64"
+depends=""
+makedepends="gcc make musl-dev"
+source="tuxsplash.c"
+builddir="$srcdir"
+
+build() {
+    cc -O2 -Wall -Wextra -static -o tuxsplash tuxsplash.c
+}
+
+package() {
+    install -Dm755 "$srcdir"/tuxsplash "$pkgdir"/usr/bin/tuxsplash
+    install -Dm644 /dev/stdin "$pkgdir"/usr/lib/sysctl.d/99-tuxroot.conf <<EOF
+kernel.printk = 3 4 1 7
+EOF
+}
+
+sha512sums="SKIP"

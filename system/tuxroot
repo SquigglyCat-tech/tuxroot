@@ -1,0 +1,111 @@
+#!/bin/sh
+# ==========================================================================
+#  tuxroot -- TuxRoot Linux meta-command
+#  The text-first control panel for the penguin. Everything the distro can
+#  do, reachable from a bare tty.
+# ==========================================================================
+VERSION="1.0 (Emperor)"
+LOGO=$(cat <<'LOGOEOF'
+        _nn_
+   _.-'    '-._
+  /   (o)  (o)  \
+ |       __       |
+ |      (~~)      |
+ |    .:'  ':.    |
+  \  (__________) /
+   '-.._______..-'
+        (__) (__)
+LOGOEOF
+)
+
+usage() {
+    cat <<EOF
+tuxroot $VERSION -- the TuxRoot control panel
+
+usage: tuxroot <command>
+
+  help        show this help
+  about       what is this penguin?
+  fetch       system summary (Tux-approved)
+  desktop     launch the graphical desktop (X + JWM)
+  installer   launch the TuxRoot installer (graphical if X is up, else text)
+  update      check for updates
+  version     print version
+
+text-first by design: every GUI feature has a CLI twin.
+EOF
+}
+
+do_about() {
+    echo "$LOGO"
+    cat <<EOF
+
+  TuxRoot Linux $VERSION
+  ----------------------
+  a tiny, text-first x86_64 distribution.
+
+  * kernel ..... Linux 6.12 LTS
+  * init ....... BusyBox init (no systemd, ~2 MB PID 1 footprint)
+  * libc/compiler base: musl in the full build
+  * desktop .... Xorg + JWM (~25 MB RAM without a browser)
+  * browser .... Firefox ESR (auto-starts with the desktop)
+  * calculator . xcalc (auto-starts with the desktop)
+  * installer .. graphical zenity wizard + text fallback
+
+  philosophy: small enough to fit on a floppy's grandchildren,
+              reliable enough to run on a fridge.
+EOF
+}
+
+do_fetch() {
+    echo "$LOGO" | sed 's/^/  /'
+    kern=$(uname -r 2>/dev/null)
+    up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+    memtot=$(awk '/MemTotal/{printf "%.0f", $2/1024}' /proc/meminfo 2>/dev/null)
+    memfree=$(awk '/MemFree/{printf "%.0f", $2/1024}' /proc/meminfo 2>/dev/null)
+    cpu=$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^ //')
+    cat <<EOF
+
+  tuxroot@$(hostname 2>/dev/null || echo tuxroot)
+  ----------
+  OS......... TuxRoot Linux $VERSION
+  Kernel..... $kern
+  Host....... $(hostname 2>/dev/null || echo tuxroot) x86_64
+  Uptime..... ${up}s
+  Memory..... ${memfree} MB free / ${memtot} MB total
+  CPU........ ${cpu:-unknown}
+  Shell...... $0 (busybox ash compatible)
+  Desktop.... $(command -v jwm >/dev/null 2>&1 && echo "available -- run: tuxroot desktop" || echo "not in this image (demo ISO is text-only)")
+EOF
+}
+
+cmd="${1:-help}"
+case "$cmd" in
+    help|-h|--help|"") usage ;;
+    about)  do_about ;;
+    fetch)  do_fetch ;;
+    version) echo "tuxroot $VERSION" ;;
+    desktop)
+        if command -v tuxroot-desktop >/dev/null 2>&1; then
+            exec tuxroot-desktop
+        else
+            echo "desktop not present in this image (demo ISO is text-only; see docs/DESKTOP.md)" >&2
+            exit 1
+        fi ;;
+    installer)
+        if command -v tuxroot-installer >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+            exec tuxroot-installer
+        elif command -v tuxroot-installer >/dev/null 2>&1; then
+            echo "no X display -- falling back to the text installer" >&2
+            exec tuxroot-install-text
+        else
+            echo "installer not present in this image" >&2; exit 1
+        fi ;;
+    update)
+        echo "tuxroot update: package management (apk) ships with the full build."
+        echo "this demo image is immutable -- that is a feature, not a bug." ;;
+    *)
+        echo "tuxroot: unknown command '$cmd'" >&2
+        usage >&2
+        exit 1 ;;
+esac

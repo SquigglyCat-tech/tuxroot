@@ -1,0 +1,11 @@
+  TuxRoot Linux 1.0 "Emperor"   (x86_64, Linux 6.12 LTS, BusyBox 1.38)
+  ----------------------------------------------------------------------
+  Text-first. Tiny. Reliable.
+
+  Quick start:
+    tuxroot help      show what this penguin can do
+    tuxroot fetch     system summary, Tux-approved
+    desktop           launch the graphical desktop (X + JWM)
+    installer         launch the TuxRoot installer
+
+  In the full build the desktop starts Calculator and Firefox for you.

@@ -1,0 +1,18 @@
+# Maintainer: TuxRoot Project <tuxroot@localhost>
+pkgname=tuxroot-desktop
+pkgver=1.0
+pkgrel=0
+pkgdesc="TuxRoot graphical desktop session (Xorg + JWM, calculator + Firefox autostart)"
+url="https://tuxroot.example.invalid"
+license="MIT"
+arch="noarch"
+depends="xorg-server xf86-input-libinput xinit jwm xcalc xterm tuxroot-artwork tuxroot"
+source="jwmrc"
+builddir="$srcdir"
+
+package() {
+    install -Dm644 "$srcdir"/jwmrc "$pkgdir"/etc/jwmrc
+    install -d "$pkgdir"/usr/share/tuxroot
+}
+
+sha512sums="SKIP"

@@ -1,0 +1,33 @@
+#!/bin/sh
+# ==========================================================================
+#  tuxroot-desktop -- launch the TuxRoot graphical desktop (Xorg + JWM)
+#  Run it from a virtual console:   desktop   (or:  tuxroot desktop)
+# ==========================================================================
+
+# never start X as root on an installed system; live/demo sessions opt in
+if [ "$(id -u)" = "0" ] && [ "${TUXROOT_ALLOW_ROOT_X:-0}" != "1" ]; then
+    cat >&2 <<EOF
+tuxroot-desktop: refusing to start X as root.
+  * on an installed system: log in as your user first, then run 'desktop'
+  * live/demo images set TUXROOT_ALLOW_ROOT_X=1 automatically
+EOF
+    exit 1
+fi
+
+if [ -n "${DISPLAY:-}" ]; then
+    echo "already inside an X session (\$DISPLAY=$DISPLAY)"
+    exit 0
+fi
+
+if ! command -v startx >/dev/null 2>&1; then
+    echo "tuxroot-desktop: startx not found -- the X stack is not installed" >&2
+    echo "in this image (the demo ISO is text-only; see docs/DESKTOP.md)." >&2
+    exit 1
+fi
+
+if ! command -v jwm >/dev/null 2>&1; then
+    echo "tuxroot-desktop: JWM window manager not found" >&2
+    exit 1
+fi
+
+exec startx /usr/bin/tuxroot-session

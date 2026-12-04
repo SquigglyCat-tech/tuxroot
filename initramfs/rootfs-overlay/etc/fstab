@@ -1,0 +1,8 @@
+# /etc/fstab -- production TuxRoot layout (written by the installer; shown
+# here so the demo/live environment matches the installed system)
+#
+# <device>     <mountpoint>  <fstype>  <options>          <dump> <pass>
+/dev/sda1      /boot/efi     vfat      rw,relatime          0    2
+/dev/sda2      /             ext4      rw,relatime          0    1
+tmpfs          /tmp          tmpfs     rw,nosuid,nodev      0    0
+overlay        /var          overlay   rw,lowerdir=/var/lower 0 0

@@ -1,0 +1,27 @@
+# /etc/profile -- TuxRoot system-wide shell environment (POSIX sh / busybox ash)
+export PATH="/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin"
+export HOME="${HOME:-/root}"
+export USER="${USER:-root}"
+export PS1='tuxroot:\w\$ '
+export EDITOR=vi
+export PAGER=less
+
+alias ls='ls --color=auto'
+alias ll='ls -l'
+alias la='ls -al'
+alias df='df -h'
+alias free='free -m'
+
+# live images: the whole system is a throwaway session, so X-as-root is fine
+# (tuxroot-desktop refuses root X on installed systems without this)
+[ -e /etc/tuxroot-live ] && export TUXROOT_ALLOW_ROOT_X=1
+
+# show the message of the day once per session
+if [ -r /etc/motd ] && [ -z "$MOTD_SHOWN" ]; then
+    cat /etc/motd
+    MOTD_SHOWN=1
+    export MOTD_SHOWN
+fi
+
+# convenience wrappers (documented in docs/)
+command -v tuxroot-desktop >/dev/null 2>&1 && alias startx-desktop='tuxroot-desktop'

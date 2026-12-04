@@ -1,0 +1,43 @@
+# ============================================================================
+#  TuxRoot GRUB theme -- "Emperor"
+#  Full-screen Tux splash (desktop-image); boot menu docked in the lower
+#  third so the logo stays visible. Selection = ice-blue bar (select.png),
+#  matching the boot-splash progress bar.
+#  NOTE: GRUB 2.12 gfxmenu has no top-level "font" property -- fonts are
+#  title-font / message-font / boot_menu item_font (paths are relative to
+#  this file's directory).
+# ============================================================================
+
+title-text: "TuxRoot Linux 1.0  Emperor"
+title-color: "#1c2733"
+title-font: "fonts/text.pf2"
+message-font: "fonts/text.pf2"
+desktop-image: "splash.png"
+desktop-color: "#ffffff"
+message-color: "#5f6b76"
+
++ boot_menu {
+    left = 10%
+    top = 61%
+    width = 80%
+    height = 36%
+    item_font = "fonts/text.pf2"
+    selected_item_font = "fonts/text.pf2"
+    item_color = "#24292e"
+    selected_item_color = "#1b6fd8"
+    item_height = 27
+    item_padding = 1
+    item_icon_space = 0
+    item_spacing = 2
+    scrollbar = false
+}
+
++ label {
+    top = 97%
+    left = 0
+    width = 100%
+    height = 22
+    text = "Enter: boot      E: edit      C: command line"
+    align = "center"
+    color = "#5f6b76"
+}

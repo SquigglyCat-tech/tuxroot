@@ -1,0 +1,4 @@
+#!/bin/sh
+# `installer` -- friendly alias for `tuxroot installer`
+# (picks the graphical wizard when X is up, the text installer otherwise)
+exec tuxroot installer

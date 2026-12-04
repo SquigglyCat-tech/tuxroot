@@ -1,0 +1,17 @@
+# TuxRoot demo/live inittab (busybox init)
+# ----------------------------------------
+# The demo ISO is "live" style: root autologin shells, exactly like Alpine's
+# virtual. The full installed build uses getty + login (see docs/BUILD.md):
+#
+#   tty1::respawn:/sbin/getty 38400 tty1
+#   tty2::respawn:/sbin/getty 38400 tty2
+
+::sysinit:/etc/init.d/sysinit
+
+tty1::respawn:/bin/sh -l
+tty2::respawn:/bin/sh -l
+ttyS0::respawn:/bin/sh -l
+
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r
+::restart:/sbin/init

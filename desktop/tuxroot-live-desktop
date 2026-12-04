@@ -1,0 +1,21 @@
+#!/bin/sh
+# ==========================================================================
+#  tuxroot-live-desktop -- kiosk-style autologin desktop for the live ISO
+#  (boot menu entry "TuxRoot Desktop", or `mode=desktop tuxroot.autostart=desktop`)
+# --------------------------------------------------------------------------
+#  Runs as PID 1 context on the live image: keeps X+JWM alive forever
+#  (logout just restarts the session). On installed systems users instead
+#  log in normally and run `desktop` by hand.
+# ==========================================================================
+export TUXROOT_LIVE=1
+export TUXROOT_ALLOW_ROOT_X=1
+
+while true; do
+    if command -v startx >/dev/null 2>&1 && command -v jwm >/dev/null 2>&1; then
+        startx /usr/bin/tuxroot-session
+    else
+        echo "tuxroot-live-desktop: X stack missing -- sleeping" >&2
+        sleep 10
+    fi
+    sleep 2
+done

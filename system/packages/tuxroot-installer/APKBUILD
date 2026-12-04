@@ -1,0 +1,20 @@
+# Maintainer: TuxRoot Project <tuxroot@localhost>
+pkgname=tuxroot-installer
+pkgver=1.0
+pkgrel=0
+pkgdesc="TuxRoot graphical (zenity) + text system installer"
+url="https://tuxroot.example.invalid"
+license="MIT"
+arch="noarch"
+depends="zenity rsync sgdisk e2fsprogs dosfstools openssl grub-efi xorg-server jwm"
+source="tuxroot-installer tuxroot-install-text live-session.sh live-xsession"
+builddir="$srcdir"
+
+package() {
+    install -Dm755 "$srcdir"/tuxroot-installer    "$pkgdir"/usr/bin/tuxroot-installer
+    install -Dm755 "$srcdir"/tuxroot-install-text "$pkgdir"/usr/bin/tuxroot-install-text
+    install -Dm755 "$srcdir"/live-session.sh      "$pkgdir"/usr/bin/tuxroot-live-session
+    install -Dm644 "$srcdir"/live-xsession        "$pkgdir"/usr/share/tuxroot/live-xsession
+}
+
+sha512sums="SKIP"

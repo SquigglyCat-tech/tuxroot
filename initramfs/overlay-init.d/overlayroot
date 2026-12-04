@@ -1,0 +1,99 @@
+#!/bin/sh
+# TuxRoot overlay root (runs AS PID 1, exec'd from the initramfs /init):
+# mount the ISO, insmod the boot modules, attach the squashfs rootfs by
+# loop, layer a tmpfs upper over it (overlayfs when the kernel has it,
+# otherwise plain read-only), then switch_root into the real TuxRoot /init.
+#
+# Everything is deliberately busybox-applet based; the initramfs exposes the
+# needed applets as /bin symlinks to the busybox multi-call binary.
+# stderr is NOT redirected: as PID 1 it is /dev/console, so every failure
+# lands on the serial log where it can be diagnosed.
+
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+
+mkdir -p /tuxroot /mnt
+
+# isofs must be loaded BEFORE the ISO can be mounted (chicken-and-egg: the
+# full module tree normally lives on the ISO), so the initramfs carries the
+# four boot-critical modules under /tuxroot/modules in dependency order.
+for entry in isofs:fs/isofs/isofs.ko \
+             loop:drivers/block/loop.ko \
+             squashfs:fs/squashfs/squashfs.ko \
+             overlay:fs/overlayfs/overlay.ko; do
+    n=${entry%%:*}
+    p=${entry#*:}
+    if [ -f "/tuxroot/modules/$p" ]; then
+        insmod "/tuxroot/modules/$p" \
+            && echo "TUXROOT-OVERLAY: insmod $n ok" \
+            || echo "TUXROOT-OVERLAY: WARN insmod $n FAILED"
+    else
+        echo "TUXROOT-OVERLAY: WARN module missing: $p"
+    fi
+done
+
+if ! mount -t iso9660 -o ro /dev/sr0 /tuxroot; then
+    echo "TUXROOT-OVERLAY: FATAL cannot mount ISO on /dev/sr0"
+    echo "TUXROOT-OVERLAY: dropping to maintenance shell"
+    exec setsid sh
+fi
+echo "TUXROOT-OVERLAY: ISO mounted"
+
+SQFS=/tuxroot/tuxroot/rootfs.sqfs
+[ -f "$SQFS" ] || SQFS=/tuxroot/rootfs.sqfs
+if [ ! -f "$SQFS" ]; then
+    echo "TUXROOT-OVERLAY: FATAL no rootfs.sqfs on the ISO"
+    exec setsid sh
+fi
+
+mkdir -p /mnt/sq /mnt/newroot
+if ! mount -t squashfs -o loop "$SQFS" /mnt/sq; then
+    echo "TUXROOT-OVERLAY: FATAL cannot mount squashfs (loop)"
+    exec setsid sh
+fi
+echo "TUXROOT-OVERLAY: squashfs mounted"
+
+# Writable live session: overlayfs with a tmpfs upper.  upperdir and
+# workdir MUST live on the same filesystem, so both go on one tmpfs.
+OVERLAY_OK=no
+mkdir -p /mnt/ow
+if mount -t tmpfs tmpfs /mnt/ow; then
+    mkdir -p /mnt/ow/up /mnt/ow/w
+    if mount -t overlay overlay \
+           -o lowerdir=/mnt/sq,upperdir=/mnt/ow/up,workdir=/mnt/ow/w \
+           /mnt/newroot; then
+        OVERLAY_OK=yes
+        echo "TUXROOT-OVERLAY: overlayfs up (writable live session)"
+    else
+        echo "TUXROOT-OVERLAY: WARN overlay mount failed"
+    fi
+fi
+if [ "$OVERLAY_OK" != yes ]; then
+    echo "TUXROOT-OVERLAY: read-only squashfs root (no overlay)"
+    mount --move /mnt/sq /mnt/newroot
+fi
+echo "TUXROOT-OVERLAY: pivot"
+
+mkdir -p /mnt/newroot/proc /mnt/newroot/sys /mnt/newroot/dev \
+         /mnt/newroot/tmp /mnt/newroot/run /mnt/newroot/mnt
+mount --move /proc /mnt/newroot/proc
+mount --move /sys  /mnt/newroot/sys
+mount --move /dev  /mnt/newroot/dev
+mount -t devpts devpts /mnt/newroot/dev/pts
+mount -t tmpfs tmpfs /mnt/newroot/dev/shm
+mount -t tmpfs tmpfs /mnt/newroot/tmp
+mount -t tmpfs tmpfs /mnt/newroot/run
+mount -t tmpfs tmpfs /mnt/newroot/mnt 2>/dev/null
+
+# live-session marker (no-op on a read-only lower; harmless on overlay)
+touch /mnt/newroot/etc/tuxroot-live 2>/dev/null
+
+echo "TUXROOT-OVERLAY: switching root"
+# hand PID 1 to the real TuxRoot /init on the new root: it runs the splash,
+# honours mode=... and execs busybox init (/etc/inittab -> getty/desktop).
+# NB: exec is REQUIRED -- busybox switch_root insists on being PID 1.
+exec switch_root /mnt/newroot /init

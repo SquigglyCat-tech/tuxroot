@@ -1,0 +1,30 @@
+#!/bin/sh
+# ==========================================================================
+#  tuxroot-session -- the TuxRoot desktop session (executed by startx)
+# --------------------------------------------------------------------------
+#  Startup order:
+#    1. solid ice-blue backdrop (JWM paints the Tux wallpaper over it)
+#    2. Calculator + Firefox auto-start   <-- "on startup" per spec
+#    3. JWM window manager takes over
+#
+#  Knobs:
+#    TUXROOT_NO_BROWSER=1   skip the Firefox autostart (calculator stays)
+#    TUXROOT_NO_CALC=1      skip the calculator autostart
+# ==========================================================================
+
+command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#d9eaf9"
+
+# --- autostart apps ---------------------------------------------------------
+if [ -z "${TUXROOT_NO_CALC:-}" ] && command -v xcalc >/dev/null 2>&1; then
+    xcalc >/dev/null 2>&1 &
+fi
+
+if [ -z "${TUXROOT_NO_BROWSER:-}" ] && command -v firefox >/dev/null 2>&1; then
+    # small delay so JWM and the calculator get the CPU first
+    ( sleep 3; exec firefox >/dev/null 2>&1 ) &
+fi
+
+# --- window manager ----------------------------------------------------------
+# /etc/jwmrc is JWM's system-wide config (TuxRoot theme + root menu);
+# users can override everything with ~/.jwmrc.
+exec jwm

@@ -1,0 +1,28 @@
+# Maintainer: TuxRoot Project <tuxroot@localhost>
+pkgname=tuxroot-artwork
+pkgver=1.0
+pkgrel=0
+pkgdesc="TuxRoot Linux branding: logo, splash frames, wallpaper, icons"
+url="https://tuxroot.example.invalid"
+license="MIT"
+arch="noarch"
+depends=""
+makedepends="imagemagick"
+source="branding.tar.gz"
+builddir="$srcdir"
+
+package() {
+    install -d "$pkgdir"/usr/share/tuxroot/icons
+    install -Dm644 "$srcdir"/branding/wallpaper/tuxroot-wallpaper.png \
+        "$pkgdir"/usr/share/tuxroot/wallpaper.png
+    install -Dm644 "$srcdir"/branding/png/icon-48.png \
+        "$pkgdir"/usr/share/tuxroot/icons/tuxroot-48.png
+    install -Dm644 "$srcdir"/branding/png/icon-256.png \
+        "$pkgdir"/usr/share/tuxroot/icons/tuxroot-256.png
+    install -Dm644 "$srcdir"/branding/tuxroot-48.xpm \
+        "$pkgdir"/usr/share/tuxroot/icons/tuxroot-48.xpm
+    install -Dm644 "$srcdir"/branding/framebuffer/frames/frame-00.bmp \
+        "$pkgdir"/usr/share/tuxroot/splash/frame-00.bmp
+}
+
+sha512sums="SKIP"

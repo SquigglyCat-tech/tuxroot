@@ -1,0 +1,258 @@
+#!/bin/sh
+# ==========================================================================
+#  tuxroot-installer -- TuxRoot Graphical Installer (zenity wizard)
+# --------------------------------------------------------------------------
+#  Primary installer, launched from the boot menu entry
+#  "TuxRoot Installer" (or from a desktop: right-click menu -> Installer).
+#
+#  Flow:  welcome -> disk -> layout -> account -> confirm -> install -> done
+#
+#  Target layout (UEFI):
+#     ${DISK}1   512 MiB  vfat  EFI system partition -> /boot/efi
+#     ${DISK}2   rest     ext4  TuxRoot root         -> /
+#
+#  Set TUXROOT_INSTALL_DEMO=1 for a non-destructive scripted run
+#  (used by CI screenshots and the demo tour).
+# ==========================================================================
+set -u
+
+DEMO="${TUXROOT_INSTALL_DEMO:-0}"
+LOG=/tmp/tuxroot-install.log
+TITLE="TuxRoot Installer 1.0"
+: > "$LOG" 2>/dev/null || LOG=/dev/null
+
+log() { printf '[%s] %s\n' "$(date +%H:%M:%S 2>/dev/null)" "$*" >> "$LOG"; }
+
+have_zenity() { command -v zenity >/dev/null 2>&1; }
+# per-step window title (also lets automation target each dialog exactly)
+WIN_TITLE="TuxRoot Installer 1.0"
+Z() { zenity --title="$WIN_TITLE" "$@"; }
+
+die() {
+    log "FATAL: $*"
+    stop_progress
+    if have_zenity; then
+        Z --error --width=460 --height=200 \
+          --text="Install failed:\n\n$*\n\nDetails: $LOG" || true
+    else
+        printf 'INSTALL FAILED: %s (see %s)\n' "$*" "$LOG" >&2
+    fi
+    exit 1
+}
+
+# --- progress dialog plumbing (fifo-fed zenity --progress) -----------------
+FIFO=/tmp/.tuxroot-prog
+PROGPID=""
+PROGOPEN=0
+start_progress() {
+    have_zenity || return 0
+    rm -f "$FIFO"; mkfifo -m 600 "$FIFO" 2>/dev/null || { FIFO=""; return 0; }
+    # zenity reads percentages from the fifo; we keep ONE writer fd open for
+    # the whole install (closing it would EOF the dialog away).
+    zenity --progress --auto-close --no-cancel \
+           --title="TuxRoot Installer  6/7  Installing" --text="$1" --percentage=0 \
+           < "$FIFO" >/dev/null 2>&1 &
+    PROGPID=$!
+    exec 9>"$FIFO"
+    PROGOPEN=1
+}
+prog() { [ "$PROGOPEN" = 1 ] && printf '%s\n' "$1" >&9; return 0; }
+stop_progress() {
+    if [ "$PROGOPEN" = 1 ]; then
+        printf '100\n' >&9
+        exec 9>&-
+        PROGOPEN=0
+    fi
+    if [ -n "$PROGPID" ]; then
+        sleep 0.4; kill "$PROGPID" 2>/dev/null; PROGPID=""
+    fi
+    [ -n "$FIFO" ] && rm -f "$FIFO" 2>/dev/null
+    FIFO=""
+}
+trap 'stop_progress' EXIT INT TERM
+
+# --- steps ------------------------------------------------------------------
+step_welcome() {
+    WIN_TITLE="TuxRoot Installer  1/7  Welcome"
+    Z --info --width=440 --height=260 --ok-label="Next" \
+      --text="Welcome to TuxRoot Linux 1.0  \"Emperor\"\n\nThis wizard will install TuxRoot to an internal disk using the UEFI layout:\n\n  * 512 MiB EFI system partition (vfat)\n  * remaining space for the root filesystem (ext4)\n  * GRUB bootloader with the TuxRoot splash theme\n\nThe whole system is tiny: kernel + BusyBox + JWM desktop.\n\nNOTE: everything on the selected disk will be erased." \
+      || exit 0
+}
+
+disk_list() {
+    if [ "$DEMO" = "1" ]; then
+        printf 'sda\t40.0G\tTUXROOT DEMO VIRTUAL DISK\nvda\t40.0G\tTUXROOT DEMO VIRTIO DISK\n'
+    elif command -v lsblk >/dev/null 2>&1; then
+        lsblk -dno NAME,SIZE,MODEL,RM | awk -F'\t' '$4==0 || $4 ~ /^0/ {gsub(/ +$/,"",$3); printf "%s\t%s\t%s\n", $1, $2, ($3==""?"(unknown model)":$3)}'
+    else
+        return 1
+    fi
+}
+
+step_disk() {
+    WIN_TITLE="TuxRoot Installer  2/7  Disk"
+    LIST="$(disk_list)" || die "could not enumerate disks (lsblk missing?)"
+    [ -n "$LIST" ] || die "no suitable disks found"
+    SEL="$(printf '%s\n' "$LIST" | zenity --title="$WIN_TITLE" --list \
+            --column="Disk" --column="Size" --column="Model" \
+            --width=620 --height=320 --text="Select the disk to install TuxRoot on:" || true)"
+    [ -n "$SEL" ] || exit 0
+    DISKNAME="$(printf '%s' "$SEL" | cut -f1)"
+    DISK="/dev/$DISKNAME"
+    [ -b "$DISK" ] || [ "$DEMO" = "1" ] || die "$DISK is not a block device"
+    SIZE="$(disk_list | grep "^$DISKNAME" | cut -f2)"
+    log "selected disk: $DISK ($SIZE)"
+}
+
+step_layout() {
+    WIN_TITLE="TuxRoot Installer  3/7  Layout"
+    Z --info --width=480 --height=300 --ok-label="Looks good" \
+      --text="Partition plan for $DISK ($SIZE):\n\n  ${DISK}1   512 MiB   vfat   EFI system partition\n  ${DISK}2   rest      ext4   TuxRoot root (label: TUXROOT_ROOT)\n\nGRUB will be installed in UEFI mode and configured with the TuxRoot splash theme.\n\nA read-only squashfs-style base + writable overlay keeps the system recoverable after power cuts." \
+      || exit 0
+}
+
+step_account() {
+    WIN_TITLE="TuxRoot Installer  4/7  Account"
+    # demo runs are non-interactive: preset account unless asked otherwise
+    if [ "$DEMO" = "1" ] && [ "${TUXROOT_DEMO_ACCOUNT:-0}" != "1" ]; then
+        USER_NAME=tux; HOST_NAME=tuxroot-box; PASS1=emperor1; PASS2=emperor1
+        log "demo: preset account ($USER_NAME@$HOST_NAME)"
+        return 0
+    fi
+    RES="$(Z --forms --separator='|' --width=460 --height=280 \
+          --text="Create your account:" \
+          --add-entry="Username (lowercase)" \
+          --add-entry="Computer name" \
+          --add-password="Password (user + root)" \
+          --add-password="Repeat password" \
+        || exit 0)"
+    USER_NAME="$(printf '%s' "$RES" | cut -d'|' -f1)"
+    HOST_NAME="$(printf '%s' "$RES" | cut -d'|' -f2)"
+    PASS1="$(printf '%s' "$RES" | cut -d'|' -f3)"
+    PASS2="$(printf '%s' "$RES" | cut -d'|' -f4)"
+    case "$USER_NAME" in
+        ""|*[!a-z0-9_-]*) die "invalid username '$USER_NAME' (use a-z, 0-9, '-', '_')" ;;
+    esac
+    [ "$PASS1" = "$PASS2" ] || die "passwords do not match"
+    [ ${#PASS1} -ge 4 ] || die "password too short (min 4 chars)"
+    [ -n "$HOST_NAME" ] || HOST_NAME="tuxroot"
+    log "account: $USER_NAME@$HOST_NAME"
+}
+
+step_confirm() {
+    WIN_TITLE="TuxRoot Installer  5/7  Confirm"
+    ANS="$(Z --entry --width=440 --height=180 \
+          --text="FINAL WARNING\n\nAll data on $DISK ($SIZE) will be destroyed.\n\nType INSTALL (capital letters) to proceed:" \
+          --entry-text="" || exit 0)"
+    [ "$ANS" = "INSTALL" ] || { log "user did not confirm"; exit 0; }
+}
+
+do_partition() {
+    log "partitioning $DISK"
+    if [ "$DEMO" = "1" ]; then sleep 1.2; return 0; fi
+    command -v sgdisk >/dev/null 2>&1 || die "sgdisk not found in live image"
+    sgdisk -o -n 1:0:+512M -t 1:ef00 -c 1:EFI -n 2:0:0 -t 2:8300 -c 2:TUXROOT "$DISK" >>"$LOG" 2>&1 \
+        || die "sgdisk failed -- see $LOG"
+    sleep 2
+}
+
+do_filesystems() {
+    log "creating filesystems"
+    EFI="${DISK}1"; ROOTP="${DISK}2"
+    if [ "$DEMO" = "1" ]; then sleep 1.0; return 0; fi
+    mkfs.vfat -F32 "$EFI" >>"$LOG" 2>&1 || die "mkfs.vfat failed"
+    mkfs.ext4 -F -L TUXROOT_ROOT "$ROOTP" >>"$LOG" 2>&1 || die "mkfs.ext4 failed"
+    mkdir -p /target/boot/efi
+    mount "$ROOTP" /target || die "could not mount $ROOTP on /target"
+    mount "$EFI" /target/boot/efi || die "could not mount EFI partition"
+}
+
+do_copy() {
+    log "copying system to disk"
+    if [ "$DEMO" = "1" ]; then
+        for p in 30 45 60 75 85; do prog "$p"; sleep 0.7; done
+        return 0
+    fi
+    prog 30
+    rsync -aAX / /target/ \
+        --exclude=/target --exclude=/dev --exclude=/proc --exclude=/sys \
+        --exclude=/tmp --exclude=/run --exclude=/mnt --exclude="$LOG" \
+        >>"$LOG" 2>&1 || die "system copy failed"
+    prog 60
+}
+
+do_configure() {
+    log "configuring"
+    if [ "$DEMO" = "1" ]; then
+        prog 75; sleep 0.8
+        prog 85; sleep 0.8
+        return 0
+    fi
+    ROOTP="${DISK}2"
+    prog 75
+    # fstab by UUID
+    {
+        echo "# TuxRoot fstab -- generated by tuxroot-installer"
+        echo "UUID=$(blkid -s UUID -o value /target/boot/efi)  /boot/efi  vfat  rw,relatime  0 2"
+        echo "UUID=$(blkid -s UUID -o value "$ROOTP")  /  ext4  rw,relatime  0 1"
+    } > /target/etc/fstab
+    # accounts: hash the password once
+    HASH="$(openssl passwd -6 "$PASS1" 2>/dev/null)" || die "openssl passwd failed"
+    sed -i "s|^root:[^:]*:|root:$HASH:|" /target/etc/passwd
+    if ! grep -q "^$USER_NAME:" /target/etc/passwd; then
+        echo "$USER_NAME:$HASH:1000:1000:$USER_NAME,,,:/home/$USER_NAME:/bin/sh" >> /target/etc/passwd
+    fi
+    mkdir -p "/target/home/$USER_NAME"
+    chown 1000:1000 "/target/home/$USER_NAME"
+    echo "$HOST_NAME" > /target/etc/hostname
+    # passwordless sudo for wheel is intentionally NOT default; use doas:
+    echo "permit persist :wheel" > /target/etc/doas.conf
+    chmod 440 /target/etc/doas.conf
+    # bootloader
+    prog 85
+    grub-install --target=x86_64-efi --efi-directory=/target/boot/efi \
+                 --boot-directory=/target/boot --bootloader-id=TuxRoot \
+                 "$DISK" >>"$LOG" 2>&1 || die "grub-install failed"
+    prog 92
+    mount --rbind /dev /target/dev; mount -t proc proc /target/proc
+    chroot /target /bin/sh -c 'grub-mkconfig -o /boot/grub/grub.cfg' >>"$LOG" 2>&1 \
+        || die "grub-mkconfig failed"
+    umount /target/proc; umount -l /target/dev
+}
+
+step_done() {
+    stop_progress
+    WIN_TITLE="TuxRoot Installer  7/7  Done"
+    log "installation complete"
+    if Z --question --width=440 --height=200 \
+         --ok-label="Reboot now" --cancel-label="Later" \
+         --text="TuxRoot Linux 1.0 is installed on $DISK!\n\nYou can now remove the install media.\n\nReboot now?"; then
+        [ "$DEMO" = "1" ] && { log "demo run -- not rebooting"; return 0; }
+        umount -R /target 2>/dev/null
+        reboot
+    fi
+}
+
+main() {
+    have_zenity || {
+        echo "zenity not found -- falling back to the text installer" >&2
+        exec tuxroot-install-text
+    }
+    log "installer started (demo=$DEMO)"
+    step_welcome
+    step_disk
+    step_layout
+    step_account
+    step_confirm
+    start_progress "Installing TuxRoot -- this only takes a minute ..."
+    prog 10
+    do_partition;   prog 20
+    do_filesystems; prog 28
+    do_copy
+    do_configure
+    stop_progress
+    step_done
+    log "installer exited cleanly"
+}
+
+main "$@"
