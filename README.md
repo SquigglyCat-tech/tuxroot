@@ -24,7 +24,7 @@ wallpaper, menus and icons.
 | Kernel         | Linux 6.12 LTS, custom `-tuxroot` config    | stable, tiny, built-in drivers        |
 | Init / PID 1   | BusyBox 1.38 init (static)                  | no systemd, ~2 MB, boots instantly    |
 | Userspace base | BusyBox applets (demo) / Alpine musl (full) | small, audited, reliable              |
-| Bootloader     | GRUB 2 + custom splash theme                | your logo, menu over the splash       |
+| Bootloader     | GRUB 2 + custom splash theme                | the Tuxroot logo, menu over the splash|
 | Boot splash    | `tuxsplash` — 300-line C fbdev animator     | animated logo + progress bar          |
 | Desktop        | Xorg + **JWM** (single-binary WM)           | ~25 MB idle, no compositor, no DE     |
 | Browser        | Firefox ESR (auto-starts with desktop)      | "normal apps" requirement             |
